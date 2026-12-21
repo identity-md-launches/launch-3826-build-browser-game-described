@@ -1,6 +1,9 @@
 // What Gutter Ball draws on the kit's HUD canvas: a rail showing how far down
 // the drain the marble is, with the player's best and the outfall marked, and
-// short call-outs ("x4", "Close shave") that rise and fade.
+// short call-outs ("x4", "Close shave") that rise and fade. The flood shows on
+// the rail as a rising blue line under the marble, and as a cold glow at the
+// edges of the free area that grows as it closes in. Rings, smashes and
+// surges flash the edges in their own colour for a moment.
 //
 // Everything is placed inside the room the kit leaves (hudroom.ts, from
 // kit.hud.layout() each frame): a vertical rail at the right of the free area
@@ -24,6 +27,26 @@ export interface OverlayState {
   marks: number;
   /** The player asked for less motion: call-outs fade in place instead of rising. */
   reducedMotion: boolean;
+  /** Where the flood's front is, 0 to 1 of the drain, or a negative number while it is not loose. */
+  flood: number;
+  /** 0 to 1: how close the flood is. */
+  danger: number;
+  /** 0 to 1: a moment's flash at the edges, in flashColor (r, g, b). */
+  flash: number;
+  flashColor: string;
+}
+
+/** A glow that comes in from the edges of a box. */
+function edgeGlow(ctx: CanvasRenderingContext2D, l: number, t: number, r: number, b: number, rgb: string, alpha: number): void {
+  if (alpha <= 0.01) return;
+  const cx = (l + r) / 2;
+  const cy = (t + b) / 2;
+  const reach = Math.hypot(r - l, b - t) / 2;
+  const g = ctx.createRadialGradient(cx, cy, reach * 0.55, cx, cy, reach);
+  g.addColorStop(0, `rgba(${rgb}, 0)`);
+  g.addColorStop(1, `rgba(${rgb}, ${Math.min(0.75, alpha).toFixed(3)})`);
+  ctx.fillStyle = g;
+  ctx.fillRect(l, t, r - l, b - t);
 }
 
 const FONT_SMALL = '600 12px system-ui, -apple-system, Segoe UI, sans-serif';
@@ -45,6 +68,10 @@ export function drawOverlay(canvas: HTMLCanvasElement, layout: HudLayout, state:
   ctx.save();
   keepClear(ctx, layout);
 
+  const f = layout.free;
+  edgeGlow(ctx, f.left, f.top, f.right, f.bottom, '60, 215, 255', state.danger * (0.4 + (state.reducedMotion ? 0 : 0.12 * Math.sin(performance.now() / 90))));
+  edgeGlow(ctx, f.left, f.top, f.right, f.bottom, state.flashColor, state.flash * 0.5);
+
   const vertical = room.shape !== 'upright' && c.b - c.t > 150;
   ctx.lineCap = 'round';
   if (vertical) {
@@ -63,6 +90,15 @@ export function drawOverlay(canvas: HTMLCanvasElement, layout: HudLayout, state:
     ctx.moveTo(x, bottom);
     ctx.lineTo(x, y(state.progress));
     ctx.stroke();
+    if (state.flood >= 0) {
+      ctx.strokeStyle = '#5fe6ff';
+      ctx.lineWidth = 8;
+      ctx.beginPath();
+      ctx.moveTo(x, bottom);
+      ctx.lineTo(x, y(Math.max(0, state.flood)));
+      ctx.stroke();
+      ctx.lineWidth = 4;
+    }
     ctx.fillStyle = 'rgba(232, 246, 255, 0.45)';
     for (let k = 1; k < state.marks; k += 1) ctx.fillRect(x - 6, y(k / state.marks) - 1, 4, 2);
     if (state.best > 0.01 && state.best < 1) {
@@ -104,6 +140,15 @@ export function drawOverlay(canvas: HTMLCanvasElement, layout: HudLayout, state:
     ctx.moveTo(left, yy);
     ctx.lineTo(x(state.progress), yy);
     ctx.stroke();
+    if (state.flood >= 0) {
+      ctx.strokeStyle = '#5fe6ff';
+      ctx.lineWidth = 8;
+      ctx.beginPath();
+      ctx.moveTo(left, yy);
+      ctx.lineTo(x(Math.max(0, state.flood)), yy);
+      ctx.stroke();
+      ctx.lineWidth = 4;
+    }
     if (state.best > 0.01 && state.best < 1) {
       ctx.fillStyle = '#ffd34d';
       ctx.fillRect(x(state.best) - 1.5, yy - 8, 3, 16);

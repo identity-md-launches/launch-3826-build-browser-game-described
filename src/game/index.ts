@@ -1,7 +1,17 @@
 // Gutter Ball: steer a glass marble down a neon storm drain that twists
 // tighter and runs faster the deeper it goes. Roll round the grates, jump the
 // gaps and barriers, thread the rings to raise the multiplier, and reach the
-// outfall five kilometres down. One crash ends the run; beat your best distance.
+// outfall seven and a half kilometres down. One crash ends the run; beat your
+// best distance.
+//
+// Three things pull on each other. Rings raise the multiplier and every fifth
+// one charges a Surge. A Surge is speed, and while it lasts the marble smashes
+// through grates, barriers and spinner blades (never gaps). And from 420 m a
+// flood chases the marble down the drain: holding back to line up a dodge
+// costs lead, pushing forward, Surges and boost pads win it back, riding close
+// to its crest doubles the points, and if it reaches the marble the run is over.
+// The flood surges at every new neon section and runs hardest in the last
+// stretch, so the run builds to its peak just before the outfall.
 //
 // This file is the rules of the run. The pipe's shape is in track.ts, the
 // drain's look in world.ts, what is in the way in obstacles.ts, the marble in
@@ -18,11 +28,14 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import type { Game, GameDefinition, InputState, Kit, RunOptions } from '../platform/kit/types';
 import { createSound } from './audio';
 import { buildMarble } from './marble';
+import { CREST, Flood, MAX_LEAD, RELEASE_AT } from './flood';
 import { MARBLE, Obstacles, type Kind, type Sweep } from './obstacles';
 import { clearOverlay, drawOverlay, type Callout } from './overlay';
 import { Particles } from './particles';
 import { GOAL, RADIUS, Track, makeFrame, wrap } from './track';
-import { World, ZONES, ZONE_NAMES, zoneOf } from './world';
+import { World, ZONES, ZONE_LENGTH, ZONE_NAMES, zoneOf } from './world';
+
+type Ending = Kind | 'flood';
 
 const GRAVITY = 24;
 const JUMP = 7.8;
@@ -31,6 +44,14 @@ const SURGE_TIME = 1.6;
 const MAX_CHARGES = 3;
 const RINGS_PER_CHARGE = 5;
 const MAX_MULT = 8;
+/** Where the last, hardest stretch begins: the flood runs harder from here to the outfall. */
+const FINALE = GOAL - 900;
+const FOG = new THREE.Color(0x06050f);
+const FOG_FLOOD = new THREE.Color(0x07304a);
+const GOLD = '255, 211, 77';
+const RED = '255, 80, 90';
+const CYAN = '120, 240, 255';
+const GREEN = '93, 255, 154';
 
 function commas(n: number): string {
   const text = String(Math.floor(Math.max(0, n)));
@@ -62,6 +83,7 @@ function setup(kit: Kit): Game {
   const obstacles = new Obstacles(kit, scene, track);
   const particles = new Particles(kit.quality === 'low' ? 700 : 1800);
   scene.add(particles.points);
+  const flood = new Flood(kit, scene, track);
   const marble = buildMarble(kit);
   scene.add(marble.group);
   const sound = createSound(kit);
@@ -88,7 +110,7 @@ function setup(kit: Kit): Game {
   let jumps = 0;
   let time = 0;
   let crashT = -1;
-  let crashKind: Kind | null = null;
+  let crashKind: Ending | null = null;
   let over = false;
   let won = false;
   let started = false;
@@ -102,8 +124,18 @@ function setup(kit: Kit): Game {
   let bestDistance = 0;
   let warnedEnd = false;
   let fov = 70;
+  let lead = MAX_LEAD;
+  let crest = false;
+  let crestTime = 0;
+  let closest = MAX_LEAD;
+  let smashes = 0;
+  let flash = 0;
+  let flashColor = GOLD;
+  let taughtSurge = false;
+  let taughtCrest = false;
+  let finale = false;
   const callouts: Callout[] = [];
-  const sweep: Sweep = { crash: null, threaded: [], missed: 0, boost: false, shaves: 0 };
+  const sweep: Sweep = { crash: null, threaded: [], missed: 0, boost: false, shaves: 0, smashed: [] };
 
   const frame = makeFrame();
   const at = new THREE.Vector3();
@@ -115,11 +147,16 @@ function setup(kit: Kit): Game {
   const neon = new THREE.Color();
   const viewSize = new THREE.Vector2();
 
-  const topSpeed = (): number => (fierce ? 50 : 42);
+  const topSpeed = (): number => (fierce ? 48 : 42);
   const baseSpeed = (where: number): number => {
     const t = Math.min(1, Math.max(0, where / GOAL));
-    return fierce ? 20 + 30 * t : 17 + 25 * t;
+    return fierce ? 19 + 29 * t : 17 + 25 * t;
   };
+  const lit = (rgb: string, amount = 1) => {
+    flash = Math.max(flash, amount);
+    flashColor = rgb;
+  };
+  const closeness = (): number => (flood.released && crashKind !== 'flood' ? 1 - Math.min(1, Math.max(0, lead) / MAX_LEAD) : crashKind === 'flood' ? 1 : 0);
   const bestKey = (): string => (fierce ? 'bestFierce' : 'bestSteady');
 
   const callout = (text: string, color: string, big = false) => {
@@ -204,11 +241,25 @@ function setup(kit: Kit): Game {
 
   const common = (dt: number, playing: boolean) => {
     world.update(dt, s, theta, time);
+    flood.draw(time, lead);
+    const near = closeness();
+    if (scene.fog instanceof THREE.FogExp2) scene.fog.color.copy(FOG).lerp(FOG_FLOOD, near * near);
+    // Spray thrown ahead of the flood: it overtakes the marble when the water is close.
+    if (flood.released && lead < 60 && Math.random() < dt * 90 * (1 - Math.max(0, lead) / 60)) {
+      track.frame(Math.max(0, flood.front), frame);
+      flood.spot(at);
+      const v = speed + 12 + Math.random() * 10;
+      particles.emit({
+        x: at.x, y: at.y, z: at.z, vx: frame.t.x * v, vy: frame.t.y * v, vz: frame.t.z * v,
+        life: 1.4 + Math.random() * 0.8, size: 0.12 + Math.random() * 0.16, r: 0.6, g: 1.7, b: 2.4,
+      });
+    }
+    flash = Math.max(0, flash - dt * 3);
     obstacles.animate(dt, time);
     ambient(dt);
     kit.renderer.getDrawingBufferSize(viewSize);
     particles.update(dt, viewSize.y, camera.fov);
-    sound.update(dt, { speed: Math.min(1, speed / topSpeed()), grounded, surging: surgeT > 0, playing, depth: Math.min(1, s / GOAL) });
+    sound.update(dt, { speed: Math.min(1, speed / topSpeed()), grounded, surging: surgeT > 0, playing, depth: Math.min(1, s / GOAL), flood: near });
     for (const c of callouts) c.age += dt;
     while (callouts.length > 0 && callouts[callouts.length - 1].age > 1.3) callouts.pop();
   };
@@ -221,10 +272,12 @@ function setup(kit: Kit): Game {
     const record = distance > previous;
     bestDistance = Math.max(previous, distance);
     kit.store.set(bestKey(), bestDistance);
-    const titles: Record<Kind, string> = {
+    const titles: Record<Ending, string> = {
+      flood: 'Swept away by the flood',
       grate: 'Caught on a grate', curb: 'Clipped a barrier', gap: 'Down the gap', spinner: 'Chopped by a spinner', ring: 'Run over', boost: 'Run over',
     };
-    const reasons: Record<Kind, string> = {
+    const reasons: Record<Ending, string> = {
+      flood: 'The storm water caught the marble. Push forward, Surge and hit the green pads to keep your lead.',
       grate: 'The marble hit the bars of a storm grate and shattered.',
       curb: 'The marble hit a barrier across the drain. Jump the yellow and black.',
       gap: 'The floor fell away and the marble dropped into the dark. Jump the red-rimmed gaps.',
@@ -237,23 +290,32 @@ function setup(kit: Kit): Game {
       { label: 'Best distance', value: `${commas(bestDistance)} m` },
       { label: 'Rings threaded', value: String(rings) },
       { label: 'Top multiplier', value: `x${bestMult}` },
+      { label: 'Grates smashed', value: String(smashes) },
       { label: 'Close shaves', value: String(shaves) },
+      { label: 'Closest the flood came', value: flood.released ? `${Math.max(0, Math.round(closest))} m` : 'Not loose yet' },
       { label: 'Time', value: clock(time) },
     ];
     if (win) {
-      kit.end({ won: true, title: 'Out through the outfall', reason: `Five kilometres of storm drain without a scratch, at up to ${Math.round(topSpeed() * 3.6 * 1.4)} km/h.`, results });
+      kit.end({ won: true, title: 'Out through the outfall', reason: `Seven and a half kilometres of storm drain, ahead of the flood all the way, at up to ${Math.round(topSpeed() * 3.6 * 1.4)} km/h.`, results });
     } else {
       const kind = crashKind ?? 'grate';
       kit.end({ won: false, title: titles[kind], reason: reasons[kind], results });
     }
   };
 
-  const crash = (kind: Kind) => {
+  const crash = (kind: Ending) => {
     crashT = 0;
     crashKind = kind;
     health = 0;
     surgeT = 0;
-    if (kind === 'gap') {
+    if (kind === 'flood') {
+      sound.play('caught');
+      const p = marble.group.position;
+      particles.burst(p.x, p.y, p.z, 90, 10, 1.2, 0.3, 0.6, 1.8, 2.6, 0);
+      marble.group.visible = false;
+      shake = kit.reducedMotion ? 0 : 0.5;
+      lit(CYAN, 1);
+    } else if (kind === 'gap') {
       sound.play('fall');
       grounded = false;
       vh = -2;
@@ -265,6 +327,7 @@ function setup(kit: Kit): Game {
       particles.burst(p.x, p.y, p.z, 40, 7, 0.9, 0.22, 2.4, 0.5, 2, 0);
       particles.burst(p.x, p.y, p.z, 30, 11, 0.7, 0.16, 2.4, 2.4, 2.4, 0);
       shake = kit.reducedMotion ? 0 : 0.7;
+      lit(RED, 1);
     }
   };
 
@@ -297,12 +360,15 @@ function setup(kit: Kit): Game {
       track.reset(seed);
       world.reset();
       obstacles.reset(seed, fierce);
+      flood.reset();
       particles.clear();
       s = 0; prevS = 0; theta = 0; omega = 0; height = 0; vh = 0; grounded = true;
-      speed = baseSpeed(0) * 0.6; surgeT = 0; boostT = 0; charges = 1; towardCharge = 0;
+      speed = baseSpeed(0) * 0.6; surgeT = 0; boostT = 0; charges = fierce ? 0 : 1; towardCharge = 0;
       rings = 0; mult = 1; bestMult = 1; score = 0; shaves = 0; jumps = 0; time = 0;
       crashT = -1; crashKind = null; over = false; won = false; started = true;
       progress = 0; health = 1; jumpBuffer = 0; camTheta = 0; lookY = 0; shake = 0; zone = 0; warnedEnd = false;
+      lead = MAX_LEAD; crest = false; crestTime = 0; closest = MAX_LEAD; smashes = 0; flash = 0;
+      taughtSurge = false; taughtCrest = false; finale = false;
       callouts.length = 0;
       marble.group.visible = true;
       bestDistance = Number(kit.store.get(bestKey())) || 0;
@@ -312,14 +378,18 @@ function setup(kit: Kit): Game {
       sound.play('start');
       kit.hud.crosshair(false);
       kit.hud.say(bestDistance > 0
-        ? `Steer round the red grates, jump gaps and barriers, thread rings. Best: ${commas(bestDistance)} m.`
-        : 'Steer round the red grates, jump gaps and barriers, thread rings for a multiplier.', 6);
+        ? `Steer round red grates, jump gaps and barriers, thread gold rings. Best: ${commas(bestDistance)} m.`
+        : 'Steer round red grates, jump gaps and barriers, thread gold rings for a multiplier.', 6);
     },
     update(dt: number, input: InputState) {
       time += dt;
       if (crashT >= 0) {
         crashT += dt;
-        if (crashKind === 'gap') {
+        if (crashKind === 'flood') {
+          lead = flood.advance(dt, s, speed + 25);
+          speed *= Math.max(0, 1 - dt * 2);
+          s += speed * dt;
+        } else if (crashKind === 'gap') {
           vh -= GRAVITY * dt;
           height += vh * dt;
           speed *= Math.max(0, 1 - dt * 2);
@@ -351,7 +421,11 @@ function setup(kit: Kit): Game {
           charges -= 1;
           surgeT = SURGE_TIME;
           sound.play('surge');
-          callout('Surge', '#9ff8ff', true);
+          callout('Surge: smash through', '#9ff8ff', true);
+          lit(CYAN, 0.8);
+          shake = Math.max(shake, kit.reducedMotion ? 0 : 0.15);
+          const p = marble.group.position;
+          particles.burst(p.x, p.y, p.z, 40, 8, 0.5, 0.22, 0.8, 2.2, 2.6, 0);
         } else {
           sound.play('miss');
           callout(surgeT > 0 ? 'Already surging' : 'No surge ready: thread rings', '#9aa3b5');
@@ -395,14 +469,29 @@ function setup(kit: Kit): Game {
 
       // What the marble met.
       obstacles.fill(s + 260, baseSpeed);
-      obstacles.sweep(prevS, s, theta, height, time, sweep);
+      obstacles.sweep(prevS, s, theta, height, time, surgeT > 0, sweep);
+      const crestK = crest ? 2 : 1;
+      for (const h of sweep.smashed) {
+        smashes += 1;
+        score += 150 * mult * crestK;
+        speed *= 0.9;
+        sound.play('smash');
+        callout(`Smashed +${150 * mult * crestK}`, '#ff8f9a', true);
+        lit(RED, 0.9);
+        shake = Math.max(shake, kit.reducedMotion ? 0 : 0.35);
+        const p = marble.group.position;
+        particles.burst(p.x, p.y, p.z, 50, 9, 0.8, 0.2, 2.6, 0.5, 0.6, -6);
+        particles.burst(p.x, p.y, p.z, 24, 6, 0.6, 0.14, 2.6, 2.4, 2.4, -6);
+        if (h.kind === 'curb') particles.burst(p.x, p.y, p.z, 30, 7, 0.7, 0.18, 2.6, 1.8, 0.3, -6);
+      }
       for (const h of sweep.threaded) {
         mult = Math.min(MAX_MULT, mult + 1);
         bestMult = Math.max(bestMult, mult);
         rings += 1;
         towardCharge += 1;
-        score += 50 * mult;
+        score += 50 * mult * crestK;
         sound.play('ring', mult);
+        lit(GOLD, 0.45);
         callout(`x${mult}`, h.lift > 1.4 ? '#c8f6ff' : '#ffd34d', true);
         track.point(h.s, h.a, RADIUS - h.lift, at);
         particles.burst(at.x, at.y, at.z, 30, 6, 0.6, 0.2, 2.4, 2.0, 0.6, 0);
@@ -425,7 +514,7 @@ function setup(kit: Kit): Game {
       }
       if (sweep.shaves > 0) {
         shaves += sweep.shaves;
-        score += 30 * mult * sweep.shaves;
+        score += 30 * mult * crestK * sweep.shaves;
         sound.play('shave');
         callout('Close shave', '#ff8fa0');
       }
@@ -434,16 +523,62 @@ function setup(kit: Kit): Game {
         score += 100;
         sound.play('boost');
         callout('Boost', '#5dff9a', true);
+        lit(GREEN, 0.7);
       }
-      score += (s - prevS) * mult;
+      score += (s - prevS) * mult * crestK;
       obstacles.prune(s - 20);
+
+      // The flood: loose from RELEASE_AT, faster in pulses and in the finale.
+      if (!taughtSurge && s > 230) {
+        taughtSurge = true;
+        kit.hud.say(charges > 0
+          ? 'You have a Surge: it smashes through grates and barriers, never gaps. Every 5 rings charges another.'
+          : 'Every 5 rings charges a Surge: it smashes through grates and barriers, never gaps.', 5);
+      }
+      if (!flood.released && s >= RELEASE_AT) {
+        flood.release(s);
+        sound.play('flood');
+        shake = Math.max(shake, kit.reducedMotion ? 0 : 0.4);
+        lit(CYAN, 1);
+        callout('The flood is loose', '#5fe6ff', true);
+        kit.hud.say('The storm broke behind you. Stay ahead of the flood: push forward, Surge, ride the green pads.', 5.5);
+      }
+      if (flood.released) {
+        if (!finale && s > FINALE) {
+          finale = true;
+          flood.finale = true;
+          sound.play('pulse');
+          lit(CYAN, 1);
+          kit.hud.say('The last stretch: the whole storm is behind you. Push for the outfall.', 4.5);
+        }
+        lead = flood.advance(dt, s, flood.speed(baseSpeed(s), Math.min(1, s / GOAL), fierce));
+        closest = Math.min(closest, lead);
+        const nowCrest = lead < CREST;
+        if (nowCrest) crestTime += dt;
+        if (nowCrest && !crest) {
+          sound.play('crest');
+          callout('Riding the crest: x2', '#5fe6ff', true);
+          if (!taughtCrest) {
+            taughtCrest = true;
+            kit.hud.say('Riding the crest: every point counts double while the flood is this close.', 4.5);
+          }
+        }
+        crest = nowCrest;
+        health = Math.max(0, Math.min(1, lead / MAX_LEAD));
+      }
 
       // Kilometres and the end.
       const z = zoneOf(s);
       if (z !== zone) {
         zone = z;
         sound.play('zone');
-        kit.hud.say(`${z} km down: ${ZONE_NAMES[z]}. Faster from here.`, 3.5);
+        if (flood.released) {
+          flood.pulse = fierce ? 7 : 6;
+          sound.play('pulse');
+          lit(CYAN, 0.8);
+          callout('Storm pulse', '#5fe6ff', true);
+        }
+        kit.hud.say(`${commas(z * ZONE_LENGTH)} m down: ${ZONE_NAMES[z]}. Faster, and the flood surges.`, 3.5);
       }
       if (!warnedEnd && s > GOAL - 300) {
         warnedEnd = true;
@@ -455,7 +590,9 @@ function setup(kit: Kit): Game {
       placeCamera(dt, false);
       common(dt, true);
 
-      if (sweep.crash) {
+      if (flood.released && lead <= 0) {
+        crash('flood');
+      } else if (sweep.crash) {
         crash(sweep.crash);
       } else if (s >= GOAL) {
         progress = 1;
@@ -468,17 +605,23 @@ function setup(kit: Kit): Game {
       // The HUD.
       const hud = kit.hud;
       hud.objective(`Reach the outfall: ${commas(Math.min(s, GOAL))} of ${commas(GOAL)} m`);
-      hud.meter('surge', surgeT > 0 ? 'Surging' : `Surge: ${charges} of ${MAX_CHARGES} ready`, surgeT > 0 ? surgeT / SURGE_TIME : charges / MAX_CHARGES);
+      // The kit keeps a meter's label from its first call, so labels stay fixed and the figures go in counters.
+      hud.meter('lead', 'Flood lead', health);
+      hud.meter('surge', 'Surge', surgeT > 0 ? surgeT / SURGE_TIME : charges / MAX_CHARGES);
+      hud.counter('flood', 'Flood', !flood.released ? 'Not loose' : crest ? `${Math.max(0, Math.round(lead))} m x2` : `${Math.round(lead)} m`);
       hud.counter('mult', 'Multiplier', `x${mult}`);
-      hud.counter('speed', 'Speed', `${Math.round(speed * 3.6)} km/h`);
       hud.counter('score', 'Score', commas(score));
       drawOverlay(hud.canvas, hud.layout(), {
         progress: Math.min(1, s / GOAL),
         best: bestDistance / GOAL,
         neon: cssColor(ZONES[zone]),
         callouts,
-        marks: GOAL / 1000,
+        marks: ZONES.length,
         reducedMotion: kit.reducedMotion,
+        flood: flood.released ? Math.max(0, flood.front) / GOAL : -1,
+        danger: crest ? 0.35 + 0.65 * (1 - Math.max(0, lead) / CREST) : 0,
+        flash,
+        flashColor,
       });
     },
     idle(dt: number) {
@@ -520,6 +663,10 @@ function setup(kit: Kit): Game {
           distance: Math.floor(Math.min(s, GOAL)),
           rings,
           jumps,
+          floodLead: Math.max(0, Math.round(lead)),
+          maxFloodLead: MAX_LEAD,
+          smashes,
+          crestSeconds: Math.round(crestTime),
         },
       };
     },
@@ -531,12 +678,12 @@ function setup(kit: Kit): Game {
 
 export const gameDefinition: GameDefinition = {
   title: 'Gutter Ball',
-  tagline: 'Five kilometres of neon storm drain. One marble. No second chances.',
-  briefing: 'Steer a glass marble down a neon storm drain that twists tighter and runs faster the deeper it goes. Dodge the red grates, jump the gaps and thread rings for a multiplier. One crash ends the run: reach the outfall or beat your best distance.',
+  tagline: 'Neon storm drain. One marble. A flood behind it.',
+  briefing: 'Steer a glass marble down a twisting neon storm drain. Dodge grates, jump gaps, thread rings for a multiplier and Surge to smash through. Stay ahead of the flood: one crash ends the run.',
   theme: { accent: '#2ef2ff', ink: '#e8f6ff', surface: '#07060f' },
   actions: { jump: 'Jump', dash: 'Surge' },
   options: [
-    { id: 'difficulty', label: 'Flow', choices: [{ id: 'steady', label: 'Steady' }, { id: 'fierce', label: 'Fierce' }] },
+    { id: 'difficulty', label: 'Difficulty', choices: [{ id: 'steady', label: 'Steady' }, { id: 'fierce', label: 'Fierce' }] },
   ],
   setup,
 };

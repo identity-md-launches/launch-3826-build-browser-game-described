@@ -12,7 +12,7 @@ import { seeded } from './textures';
 /** Inner radius of the pipe in metres. */
 export const RADIUS = 4;
 /** Where the run is won: the outfall, this many metres down the drain. */
-export const GOAL = 5000;
+export const GOAL = 7500;
 
 const STRIDE = 12;
 
@@ -64,7 +64,7 @@ export class Track {
   /** How sharply the pipe turns at s, in radians a metre. Grows with distance: the drain twists harder. */
   private yawRate(s: number): number {
     const ramp = smooth((s - 30) / 90) * smooth((GOAL - 40 - s) / 80);
-    const twist = 0.55 + Math.min(1, s / 4200) * 0.9;
+    const twist = 0.55 + Math.min(1, s / (GOAL * 0.84)) * 0.9;
     const ph = this.phase;
     return ramp * twist * (0.014 * Math.sin(s / 61 + ph[0]) + 0.009 * Math.sin(s / 27 + ph[1]) + 0.004 * Math.sin(s / 11.3 + ph[4]));
   }

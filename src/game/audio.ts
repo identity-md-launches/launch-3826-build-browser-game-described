@@ -4,7 +4,7 @@
 // echo, and an effect for every jump, landing, ring, near miss and crash.
 import type { Kit } from '../platform/kit/types';
 
-export type SoundName = 'jump' | 'land' | 'ring' | 'miss' | 'surge' | 'boost' | 'shave' | 'crash' | 'fall' | 'win' | 'charge' | 'start' | 'zone';
+export type SoundName = 'jump' | 'land' | 'ring' | 'miss' | 'surge' | 'boost' | 'shave' | 'crash' | 'fall' | 'win' | 'charge' | 'start' | 'zone' | 'smash' | 'flood' | 'pulse' | 'crest' | 'caught';
 
 export interface SoundState {
   /** 0 to 1 of the run's top speed. */
@@ -15,6 +15,8 @@ export interface SoundState {
   playing: boolean;
   /** 0 to 1: how far down the drain, for the music's intensity. */
   depth: number;
+  /** 0 to 1: how close the flood is behind (0 far or not yet loose, 1 at the marble). */
+  flood: number;
 }
 
 export interface Sound {
@@ -95,6 +97,14 @@ export function createSound(kit: Kit): Sound {
   const windGain = ctx.createGain();
   windGain.gain.value = 0.02;
   noiseLoop().connect(windFilter).connect(windGain).connect(master);
+  // The roar of the flood behind: low churning noise that swells as it closes in.
+  const roarFilter = ctx.createBiquadFilter();
+  roarFilter.type = 'lowpass';
+  roarFilter.frequency.value = 300;
+  roarFilter.Q.value = 2;
+  const roarGain = ctx.createGain();
+  roarGain.gain.value = 0;
+  noiseLoop().connect(roarFilter).connect(roarGain).connect(master);
 
   const rainFilter = ctx.createBiquadFilter();
   rainFilter.type = 'bandpass';
@@ -234,6 +244,9 @@ export function createSound(kit: Kit): Sound {
       windGain.gain.value += ((playing ? 0.015 + state.speed * 0.07 : 0.015) - windGain.gain.value) * k;
       rumbleGain.gain.value += ((playing ? state.speed * 0.22 : 0.03) - rumbleGain.gain.value) * k;
       rumble.frequency.value = 34 + state.speed * 20;
+      const near = playing ? state.flood : 0;
+      roarGain.gain.value += (near * near * 0.55 - roarGain.gain.value) * k;
+      roarFilter.frequency.value += (220 + near * 900 + Math.sin(now * 9) * 60 * near - roarFilter.frequency.value) * k;
       padGain.gain.value += ((playing ? 0.035 : 0.06) - padGain.gain.value) * k;
       padFilter.frequency.value += ((playing ? 500 + depth * 1400 + (surging ? 900 : 0) : 600) - padFilter.frequency.value) * k;
     },
@@ -290,6 +303,28 @@ export function createSound(kit: Kit): Sound {
           break;
         case 'start':
           tone(at, note(12), 'sawtooth', 0.01, 0.4, 0.1, fx, note(24), 1500);
+          break;
+        case 'smash':
+          noise(at, 'highpass', 2500, 0.8, 0.001, 0.45, 0.45, fx, 9000);
+          noise(at, 'lowpass', 1400, 0.9, 0.001, 0.3, 0.5, fx, 120);
+          tone(at, 90, 'square', 0.002, 0.25, 0.22, fx, 40, 900);
+          for (let i = 0; i < 5; i += 1) tone(at + 0.02 + i * 0.04, 2200 + Math.random() * 2600, 'triangle', 0.001, 0.15, 0.05, fx);
+          break;
+        case 'flood':
+          noise(at, 'lowpass', 200, 1.5, 0.4, 2.6, 0.6, fx, 1400);
+          tone(at, 55, 'sawtooth', 0.3, 2.4, 0.18, fx, 38, 300);
+          break;
+        case 'pulse':
+          noise(at, 'bandpass', 180, 2, 0.2, 1.4, 0.5, fx, 900);
+          tone(at, note(7), 'sawtooth', 0.05, 1, 0.12, fx, note(10), 700);
+          break;
+        case 'crest':
+          tone(at, note(31), 'square', 0.004, 0.12, 0.06, fx, 0, 2400);
+          tone(at + 0.07, note(38), 'square', 0.004, 0.18, 0.06, fx, 0, 2400);
+          break;
+        case 'caught':
+          noise(at, 'lowpass', 600, 1, 0.01, 1.8, 0.8, fx, 4000);
+          tone(at, 140, 'sawtooth', 0.01, 1.4, 0.25, fx, 30, 800);
           break;
         case 'zone':
           tone(at, note(19), 'triangle', 0.01, 0.9, 0.12, fx);

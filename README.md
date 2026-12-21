@@ -68,3 +68,17 @@ Read [TEMPLATE_RULES.md](TEMPLATE_RULES.md) first. In short:
   TEMPLATE_RULES.md has the list, and `npm run build` runs the same reading.
 - The game is scored for quality on the lines its brief names (for an adventure:
   world, play, feel, sound, presentation, fit) and must reach the bar on every one.
+
+## Gutter Ball: preview and rebuild
+
+This repository currently holds Gutter Ball, a run down a neon storm drain ahead of a flood.
+
+```bash
+npm install          # once
+npm run build        # source check, then the static export in dist/ (relative asset URLs)
+npx vite preview     # serve dist/ locally to try the export
+```
+
+`dist/` is committed with the source. The template's `.gitignore` ignores it, so add it with
+`git add -f dist` after a rebuild. See [DESIGN.md](DESIGN.md) for the design, and
+[VALIDATION.md](VALIDATION.md) for what was checked and what was not.

@@ -3,6 +3,10 @@
 // (jump them, or roll round a partial one), spinning grate blades (time
 // them), rings to thread for the multiplier, and boost pads.
 //
+// While the marble surges it is wrapped in a ram of light: grates, barriers
+// and spinner blades it meets shatter instead of ending the run. Gaps still
+// swallow it, surging or not.
+//
 // Red edges mean danger, gold and white rings mean reward, green means speed.
 // Patterns are laid out ahead of the marble from a seeded random source, spaced
 // by how fast the marble will be going there, and get denser and nastier
@@ -41,6 +45,8 @@ export interface Sweep {
   missed: number;
   boost: boolean;
   shaves: number;
+  /** Grates, barriers and spinners the marble broke through while surging. */
+  smashed: Hazard[];
 }
 
 export const MARBLE = 0.45;
@@ -347,9 +353,20 @@ export class Obstacles {
     return Math.abs(wrap(theta - h.a)) - h.w;
   }
 
+  /** The marble met something solid: it breaks through if surging, and crashes if not. */
+  private hit(h: Hazard, ram: boolean, out: Sweep): void {
+    if (ram) {
+      out.smashed.push(h);
+      h.object.visible = false;
+    } else {
+      out.crash = h.kind;
+    }
+  }
+
   /** What the marble ran into while moving from prev to now. */
-  sweep(prev: number, now: number, theta: number, height: number, time: number, out: Sweep): void {
+  sweep(prev: number, now: number, theta: number, height: number, time: number, ram: boolean, out: Sweep): void {
     out.crash = null;
+    out.smashed.length = 0;
     out.threaded.length = 0;
     out.missed = 0;
     out.boost = false;
@@ -363,13 +380,13 @@ export class Obstacles {
         if (frontBefore <= h.s && front > h.s) {
           h.done = true;
           const c = this.clearance(h, theta, time);
-          if (c < 0.07) out.crash = h.kind;
+          if (c < 0.07) this.hit(h, ram, out);
           else if (c < 0.4) out.shaves += 1;
         }
       } else if (h.kind === 'curb') {
         if (frontBefore <= h.s && front > h.s) {
           h.done = true;
-          if (Math.abs(wrap(theta - h.a)) < h.w + 0.08 && height < CURB - 0.12) out.crash = 'curb';
+          if (Math.abs(wrap(theta - h.a)) < h.w + 0.08 && height < CURB - 0.12) this.hit(h, ram, out);
         }
       } else if (h.kind === 'ring') {
         if (prev <= h.s && now > h.s) {

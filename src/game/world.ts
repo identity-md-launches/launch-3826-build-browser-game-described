@@ -2,7 +2,7 @@
 // marble and taken down behind it, steel ribs and neon rings, the stream of
 // water along the floor, storm grates in the roof that let the rain and a
 // cold light in, lamps that leapfrog down the pipe, and the outfall at the end.
-// Every kilometre the neon changes colour, so the player can feel the distance.
+// Every 1.5 kilometres the neon changes colour, so the player can feel the distance.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Kit } from '../platform/kit/types';
@@ -15,8 +15,11 @@ export const CHUNK = 24;
 export const ZONES: number[] = [0x2ef2ff, 0xff3cc8, 0x9dff3a, 0xff8a1f, 0x9b6bff];
 export const ZONE_NAMES: string[] = ['Cyan Culvert', 'Magenta Main', 'Acid Overflow', 'Sodium Sewer', 'Ultraviolet Outfall'];
 
+/** Metres of each neon section of the drain. */
+export const ZONE_LENGTH = GOAL / ZONES.length;
+
 export function zoneOf(s: number): number {
-  return Math.max(0, Math.min(ZONES.length - 1, Math.floor(s / 1000)));
+  return Math.max(0, Math.min(ZONES.length - 1, Math.floor(s / ZONE_LENGTH)));
 }
 
 interface Chunk { objects: THREE.Object3D[]; geometries: THREE.BufferGeometry[] }
