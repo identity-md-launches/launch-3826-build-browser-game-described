@@ -96,7 +96,13 @@ export class Track {
 
   /** The frame at distance s, interpolated between samples. */
   frame(s: number, out: Frame): Frame {
-    const at = Math.max(0, s);
+    // Behind the start the pipe runs straight back, so the chase camera has room at 0 m.
+    if (s < 0) {
+      this.frame(0, out);
+      out.p.addScaledVector(out.t, s);
+      return out;
+    }
+    const at = s;
     this.ensure(at + 1);
     const i = Math.floor(at);
     const f = at - i;

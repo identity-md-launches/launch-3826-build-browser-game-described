@@ -50,6 +50,9 @@ export class Particles {
   private material: THREE.ShaderMaterial;
   private static STRIDE = 14;
 
+  /** The shader's one uniform, set through this typed object. */
+  private readonly uniforms: { uScale: { value: number } } = { uScale: { value: 600 } };
+
   constructor(capacity: number) {
     this.capacity = capacity;
     this.data = new Float32Array(capacity * Particles.STRIDE);
@@ -62,7 +65,7 @@ export class Particles {
     this.material = new THREE.ShaderMaterial({
       vertexShader: VERTEX,
       fragmentShader: FRAGMENT,
-      uniforms: { uScale: { value: 600 } },
+      uniforms: this.uniforms,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
       transparent: true,
@@ -143,6 +146,6 @@ export class Particles {
     (this.geometry.attributes.position as THREE.BufferAttribute).needsUpdate = true;
     (this.geometry.attributes.aColor as THREE.BufferAttribute).needsUpdate = true;
     (this.geometry.attributes.aSize as THREE.BufferAttribute).needsUpdate = true;
-    this.material.uniforms.uScale.value = viewHeight / (2 * Math.tan((fovDegrees * Math.PI) / 360));
+    this.uniforms.uScale.value = viewHeight / (2 * Math.tan((fovDegrees * Math.PI) / 360));
   }
 }

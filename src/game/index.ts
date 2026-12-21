@@ -25,8 +25,10 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import type { Game, GameDefinition, InputState, Kit, RunOptions } from '../platform/kit/types';
 import { createSound } from './audio';
+import { makeGrade } from './grade';
 import { buildMarble } from './marble';
 import { CREST, Flood, MAX_LEAD, RELEASE_AT } from './flood';
 import { MARBLE, Obstacles, type Kind, type Sweep } from './obstacles';
@@ -74,7 +76,7 @@ function cssColor(hex: number): string {
 function setup(kit: Kit): Game {
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(70, 16 / 9, 0.1, 420);
-  kit.renderer.toneMappingExposure = 0.92;
+  kit.renderer.toneMappingExposure = 0.86;
 
   const track = new Track();
   track.reset(1);
@@ -241,6 +243,7 @@ function setup(kit: Kit): Game {
 
   const common = (dt: number, playing: boolean) => {
     world.update(dt, s, theta, time);
+    if (world.storm(dt, kit.reducedMotion)) sound.play('thunder');
     flood.draw(time, lead);
     const near = closeness();
     if (scene.fog instanceof THREE.FogExp2) scene.fog.color.copy(FOG).lerp(FOG_FLOOD, near * near);
@@ -333,6 +336,7 @@ function setup(kit: Kit): Game {
 
   // ---- drawing, with bloom on everything that glows ----------------------------
   let composer: EffectComposer | null = null;
+  const grade = makeGrade();
   const sized = new THREE.Vector2();
   let composedAt = '';
   const render = (renderer: THREE.WebGLRenderer) => {
@@ -342,11 +346,16 @@ function setup(kit: Kit): Game {
       const target = new THREE.WebGLRenderTarget(sized.x, sized.y, { type: THREE.HalfFloatType, samples: kit.quality === 'high' ? 4 : 0 });
       composer = new EffectComposer(renderer, target);
       composer.addPass(new RenderPass(scene, camera));
-      composer.addPass(new UnrealBloomPass(new THREE.Vector2(sized.x / 2, sized.y / 2), 0.5, 0.45, 0.95));
+      composer.addPass(new UnrealBloomPass(new THREE.Vector2(sized.x / 2, sized.y / 2), 0.42, 0.4, 0.95));
       composer.addPass(new OutputPass());
+      composer.addPass(new ShaderPass(grade.material));
     }
     const key = `${sized.x}x${sized.y}`;
     if (key !== composedAt) { composedAt = key; composer.setSize(sized.x, sized.y); }
+    grade.uniforms.time.value = kit.reducedMotion ? 0 : time;
+    grade.uniforms.grain.value = kit.reducedMotion ? 0.02 : 0.035;
+    grade.uniforms.flood.value = closeness();
+    grade.uniforms.fringe.value = kit.reducedMotion || surgeT <= 0 ? 0 : Math.min(1, surgeT / SURGE_TIME + 0.3);
     composer.render();
   };
 
@@ -620,7 +629,8 @@ function setup(kit: Kit): Game {
         reducedMotion: kit.reducedMotion,
         flood: flood.released ? Math.max(0, flood.front) / GOAL : -1,
         danger: crest ? 0.35 + 0.65 * (1 - Math.max(0, lead) / CREST) : 0,
-        flash,
+        // Reduced motion: no screen flashes; the call-outs and sounds still mark each event.
+        flash: kit.reducedMotion ? 0 : flash,
         flashColor,
       });
     },

@@ -54,7 +54,7 @@ export function buildMarble(kit: Kit): Marble {
       haloMaterial.color.copy(color);
       haloMaterial.opacity = Math.min(1, 0.3 + amount * 0.3);
       light.color.copy(color);
-      light.intensity = 5 + amount * 6;
+      light.intensity = 4 + amount * 5;
     },
   };
 }

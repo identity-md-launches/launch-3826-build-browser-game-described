@@ -1,166 +1,146 @@
-# Gutter Ball, stage 2 (depth): how it was checked
+# Gutter Ball, stage 3 (finish): how it was checked
 
 ## Scope
 
 - **Changed:** `src/game/` only.
-  - New file: `flood.ts`, the flood that chases the marble.
-  - Edited: `index.ts`, `obstacles.ts`, `overlay.ts`, `audio.ts`, `track.ts` and `world.ts`.
-  - The other game files are as stage 1 left them.
-- **Unchanged:** `src/game/items.json` is still `{ "items": [] }`. Nothing is sold, priced or
-  locked, and there is no `kit.owns`, `resume()` or `preview`. No dependency or asset file was added,
-  and no platform or config file was edited.
+  - New file: `grade.ts`, the last post-processing pass.
+  - Edited: `index.ts`, `world.ts`, `track.ts`, `audio.ts`, `marble.ts` and `particles.ts`.
+- **Unchanged:** `src/game/items.json` is still `{ "items": [] }`. No file calls `kit.owns`, the Game
+  has no `resume()`, and the definition has no `preview`. Nothing is sold, priced, locked, marked
+  premium or promised for later. No dependency, asset file, platform file or config file was added or
+  edited. `index.html`, `package.json` and the lockfile are as they were.
 - **Also delivered:**
-  - `dist/`, the production export, force-added because the template's `.gitignore` ignores it.
-    The ignore file is unchanged.
-  - `DESIGN.md`, updated for stage 2.
+  - `dist/`, rebuilt from the final source and force-added, because the template's `.gitignore`
+    ignores it. The ignore file is unchanged.
+  - `DESIGN.md`, updated for the final source.
   - This file.
-  - A short section in `README.md` on previewing and rebuilding.
+  - The README section on installing, previewing and rebuilding.
 
-## What stage 2 added
+## What stage 3 changed
 
-| Mechanic | How it works with the others | Where |
+| Area | Change | Where |
 | --- | --- | --- |
-| Steering, jumping and rings (stage 1) | Rings raise the multiplier, and every 5 rings charge a Surge | `index.ts`, `obstacles.ts` |
-| **Surge smash** (new) | While surging, the marble breaks through grates, barriers and spinners for 150 points times the multiplier, and loses 10% of its speed on each. It never gets past a gap. A charge can go on smashing or on gaining lead on the flood. | `obstacles.ts:357` `hit()`, `index.ts:474` |
-| **The flood and its lead** (new) | It is loose from 420 m. Holding back to line up a dodge costs lead, and pushing forward, a Surge or a boost pad wins it back. It pulses at each new section and runs hardest in the last 900 m. If it reaches the marble, the run is over. | `flood.ts`, `index.ts:530-590` |
-| **Riding the crest** (new, risk for reward) | With less than 32 m of lead, every point (distance, rings, shaves, smashes) counts double | `index.ts` `crestK` |
+| Bug, every run's first seconds | The track clamped any distance below 0 m to 0, so at the start of a run the chase camera (5.2 m behind) sat on top of the marble, inside the first neon rib. The marble filled the bottom of the screen and a white arc covered the view (seen in the 390x844 screenshot at 1 m). The pipe now runs straight back behind 0 m, and one chunk is built behind the start. | `track.ts:100`, `world.ts:174` |
+| Readability | The near floor and walls blew out to white behind the kit's meters and counters, so on the upright phone "Flood", "Multiplier" and "Score" were hard to read. Fixed with a grade pass and lower glow (next two rows). | `grade.ts` |
+| Look: grade pass | Runs after bloom. It adds a vignette, darkens the bottom band and compresses highlights there, shifts to a cold tint as the flood closes in, splits colour at the edges while surging, and adds film grain. Its uniforms are a typed object owned by the game. | `grade.ts`, `index.ts:351-359` |
+| Look: contrast | Bloom 0.5 to 0.42, exposure 0.92 to 0.86, neon ribs emissive 2.2 to 1.7, pipe neon strips 0.7 to 0.5, lamps 12 to 9, roof spotlight 30 to 24, marble light 5-17 to 4-14. | `index.ts:79,349`, `world.ts:55-57,81,189`, `marble.ts` |
+| Atmosphere: storm | Lightning every 7 to 18 s: the roof grates flare, the light shafts brighten and the whole drain lifts out of the dark, followed by thunder (a crack, then a long low roll). | `world.ts:207` `storm`, `audio.ts:329` |
+| Reduced motion | No edge flashes, so no screen flashes. Lightning is a soft swell with no flicker. No surge colour fringe, and the grain stands still. Shake and the field-of-view kick were already off. | `index.ts:358,633`, `world.ts:207`, `grade.ts` |
+| Source rule | `particles.ts` set its shader scale through `material.uniforms`, which the rules refuse. The publisher's checker had not flagged it. It now goes through a typed object of its own. | `particles.ts:54` |
 
-- **Hazards that behave differently:**
-  - grates, which stand still and must be steered round or smashed
-  - spinners, which rotate and must be timed
-  - gaps, which must be jumped and cannot be smashed
-  - barriers, which must be jumped or smashed
-  - the flood, which chases from behind
-- **Difficulty:** the option is declared as `difficulty` with the choices Steady and Fierce. The table
-  in DESIGN.md lists what Fierce changes: speed, flood speed, pulse length, hazard spacing, and no
-  starting Surge.
-- **HUD, always shown during a run:**
-  - the objective "Reach the outfall: N of 7,500 m"
-  - the meters "Flood lead" (the run's health) and "Surge"
-  - the counters Flood ("Not loose", "84 m" or "22 m x2"), Multiplier and Score
-  - the progress rail, with the flood drawn as a blue line
-- **Feedback for each action and hit:**
+Already in place from stages 1 and 2, and checked again in this stage's screenshots:
 
-  | What happened | Feedback |
-  | --- | --- |
-  | Jump | Particle burst, sound |
-  | Ring | Gold edge flash, burst, rising chime, call-out |
-  | Surge | Cyan flash, burst, camera kick, wider field of view, faster music |
-  | Smash | Red flash, shards, camera shake, sound, call-out |
-  | Boost | Green flash |
-  | Flood release or pulse | Cyan flash, shake, roar |
-  | Flood close | Blue edge glow, fog shift, spray past the marble, roar that swells |
-  | Crash or caught | Burst, shake, end screen with a reason |
-
-  Camera shake and pulsing are off with reduced motion.
-- **Fixed from stage 1:** the kit fixes a meter's label when it is first shown, so stage 1's
-  "Surge: n of 3 ready" label never updated. Meter labels are now fixed, and the changing figures
-  are in counters (`index.ts:609-613`).
+- shadows from a roof spotlight (marble, grates, barriers)
+- fog, rain through the roof grates, dust, sparks and spray
+- textured concrete with bump and neon, a swirled glass marble with clearcoat, and animated foam and water
+- a continuous music and ambience bed with effects on every event
+- `kit.quality`:
+  - low: no shadows, no post-processing, fewer particles, shorter draw distance and fewer segments
+  - medium: 512 shadow map
+  - high: 1024 shadow map and 4x MSAA
 
 ## Commands run on the final source
 
 | Command | Result |
 | --- | --- |
-| `npm install` | Installed from the lockfile. No change to `package.json` or `package-lock.json` |
-| `npm run build` (the publisher's source check, then `vite build`) | `source check: src/game is clean (12 files)`. Built `dist/index.html`, `dist/assets/index-*.js` (783 kB, 212 kB gzip) and `dist/assets/index-*.css` |
-| `npx tsc --noEmit -p .` | Exit 0 |
-| `node test/scratch/pace.mjs` (pacing model, see below) | Steady and Fierce runs win in 3.4 to 4.6 min. A player who holds back is caught |
-| `test/scratch/play.mjs` (Playwright 1.x, headless Chromium with SwiftShader WebGL, serving the build) | See below |
-| `node .imd/reads/skills/design-critic/scripts/taste.mjs --out test/scratch/taste` | 13 checks pass and 3 fail. The 3 fails are in protected files; see below |
+| `npm ci` | Installed from the lockfile. No change to `package.json` or `package-lock.json` |
+| `npx tsc --noEmit -p .` | Exit 0, no output |
+| `npm run build` | `source check: src/game is clean (13 files)`, then `vite build`: `dist/index.html`, `dist/assets/index-*.js` (about 786 kB, 213 kB gzip) and `dist/assets/index-*.css`. Asset URLs are relative (`./assets/...`) |
+| `node test/scratch/play.mjs` (Playwright 1.x, headless Chromium with SwiftShader software WebGL, serving `dist/`) | See below |
+| The design probe (taste@1) | See below |
 
-The first build of stage 2 failed the source check. A comment in `obstacles.ts` had `` `from` and `to` ``
-in it, which the check read as an import. The comment was reworded.
+## Play checks in the browser (headless, software WebGL)
 
-## Pacing model (run length, pressure, can it be won)
+This machine has 2 CPU cores and no GPU. Software WebGL draws only about one frame a second at
+1280x720, so a run covers only 20 to 40 m in 45 s of real time. **Frame rate on real hardware was
+not measured.** What was measured:
 
-`test/scratch/pace.mjs` repeats the speed, throttle, Surge, boost, flood speed, pulse and finale
-formulas from `index.ts` and `flood.ts`. The model assumes about one Surge charge every 600 m and one
-boost pad every 500 m.
+- The scene draws 64,000 to 78,000 triangles in 91 to 112 draw calls (`window.__gameState()`), well
+  above "several thousand".
+- Shadows are on at the default quality.
+- The kit's audio meter reads a peak of 0.05 to 0.13 on the title and in play, so sound is coming out.
+  Nothing was listened to.
 
-| Policy | Steady | Fierce |
+Every run below started from the title's Play button.
+
+| Size and input | What was done | What was seen (screenshots viewed) |
 | --- | --- | --- |
-| Always push forward | Won, 3.9 min, closest lead 100 m | Won, 3.4 min, closest lead 75 m |
-| Push when lead < 70 m, Surge when < 45 m | Won, 4.4 min, closest 58 m | Won, 3.8 min, closest 44 m |
-| Hold back every third 150 m stretch, push otherwise, Surge when low | Won, 4.6 min, closest 22 m | Caught at 6,354 m |
-| Never touch the throttle | Caught at 6,942 m, in the finale | Caught at 4,730 m |
-| Hold back the whole time | Caught at 765 m | Caught at 711 m |
+| 1280x720, keyboard | Arrows, Space and Shift in turn | Objective at the top left, rail at the right, meters at the bottom left, counters at the bottom right, and the start notice at the bottom centre. Nothing overlaps or is cut off. After the fixes, the floor under the counters is dark enough to read them |
+| 390x844, touch | Tap Play | Objective, pause, the rail along the top, then Jump and Surge, the meters and the counters along the bottom. No overlap. Before the fix the counters' labels were lost against a white floor. After it, every label reads |
+| 844x390, touch | Tap Play | Counters in the top row, the rail vertical at the right above the buttons, meters at the bottom left. No overlap. A lightning flare showed under a roof grate |
 
-Pressure rises through the run. The flood starts slower than the marble and ends faster. Cruising is
-enough early on, and the last stretch must be pushed. Fierce is clearly harder. This is a model of
-the formulas, not a player: dodging skill is not simulated.
-
-## Checks in the browser (headless Chromium, software WebGL)
-
-Software WebGL runs slowly, so about 2.5 s of real time make up 1 s of game time. Scratch copies of
-the project, built in `test/scratch/`, were used to reach each ending quickly. The real game was not
-changed for them.
-
-| Run | What was done | What was seen |
-| --- | --- | --- |
-| Real export, 1280x720, keyboard | Arrows, Space and Shift | Objective, the "Flood lead" and "Surge" meters, the Flood counter "Not loose", the Surge tip at 230 m. Ended "Caught on a grate" at 359 m, then Play again started a new run |
-| Real export, Fierce chosen on the title | Same input | The run started on Fierce. Ended "Clipped a barrier" at 377 m with 3 rings and a top multiplier of x4 |
-| Real export, 390x844 touch | Tap Play | Jump and Surge buttons, the two meters, three counters and the rail along the top, without overlap (screenshot viewed). Ended "Down the gap" at 379 m |
-| Copy: flood loose at 60 m, no obstacles, hold back | Hold ArrowDown | The counter went "65 m", then "45 m", then "22 m x2". The crest tip showed, the cyan edge glow and spray were visible (screenshot viewed), and the score doubled. Ended "Swept away by the flood" at 404 m |
-| Copy: a Surge that never ends, no flood, no steering | Hold ArrowUp | "Grates smashed 1" on the end screen, and the score jumped by the bonus. A gap still ended the run ("Down the gap"), as designed |
-| Copy: goal 900 m, no obstacles, no flood | Hold ArrowUp | "Out through the outfall" with "Run complete" |
-
-- The console had no errors or warnings in any run. The kit's shadow-map notice and the autoplay
-  notice are filtered out.
-- A 900 m copy with the flood still on was also tried. It was caught at 883 m, because squeezing the
-  finale and the pulses into 900 m makes them far denser than in the real run. That is why the win
-  was checked with the flood off, and the flood's balance over the full length comes from the
-  pacing model.
+- **Console:** the only message in any run was the kit's own warning that `PCFSoftShadowMap` is
+  replaced by `PCFShadowMap`. It comes from `src/platform/kit/kit.ts:104`, which is protected. There
+  were no errors.
+- **Network:** no request left `localhost` in any run.
+- **Endings:** the endings, the win, the flood, Surge smashing and Fierce were played through in stage 2
+  (recorded in git history, commit `e09d4ca`). Stage 3 did not change those rules. They were not played
+  again here, because software rendering is too slow to reach them.
 
 ## Design probe (taste@1) on the export
 
+The pinned probe stopped at its own 3-minute limit on this machine ("the measurement did not finish
+within three minutes"). It was run again from a copy in `test/scratch/`, with the limit raised to
+560 s and Playwright's default timeouts lengthened. Nothing else in the copy was changed.
+
 - **Passed (13):**
-  - render, layout (no overflow at 320, 390 or 1440) and targets
-  - contrast, eyebrows, type sizes, type faces and glyphs
+  - render, layout (no horizontal scroll at 320, 390 or 1440, no overlaps, nothing cut off)
+  - targets
+  - contrast (18 text boxes over the canvas could not be measured)
+  - eyebrows, type sizes, type faces and glyphs
   - slogans, repetition and chrome
-  - copy budget: it failed at first, with 67 prose words at 390 against a limit of 60. The tagline and
-    briefing were shortened (`index.ts:681-682`), and it now passes at 43 words.
+  - copy budget (43 prose words on the first screen)
   - motion
 - **Failed (3), all in protected files:**
   - `casing` and `tracking`: the kit's uppercase, letter-spaced type, from `src/platform/shell.css`.
-  - `share`: no favicon, description, `og:title` or `og:image`. `index.html` is a protected platform
-    file. The game cannot reach the document, because the publisher's source check refuses page
-    globals. These meta tags can only be added by the platform.
-- **First screen at 390 wide** (`test/scratch/taste/shots/390.png`, viewed): the title, a one-line
-  tagline, the briefing, the Steady/Fierce choice and the Play button are all on the first screen.
+  - `share`: no favicon, description, `og:title` or `og:image`. `index.html` is protected platform
+    code (TEMPLATE_RULES.md line 33), and the game rules forbid editing any file outside `src/game`.
+    The game cannot reach the document either. The title is the kit's. These tags have to come from
+    the platform.
+- **First screen at 390 wide** (`390.png`, viewed) shows:
+  - the title "Gutter Ball" and the tagline
+  - the three-sentence briefing
+  - the Steady and Fierce choice
+  - the Play button
 
 ## Better Interface review (six domains)
 
 | Domain | Status | What was checked and found |
 | --- | --- | --- |
-| Accessibility | Checked (partly) | Reduced motion turns off the new shakes (`index.ts:426,481,541`) and the pulsing danger glow (`overlay.ts:72`). The flood's closeness is shown three ways besides colour: the meter, the counter text ("22 m x2") and the rail line. Every action works from keyboard, touch and controller through the kit. Not done: a screen reader and a real controller. |
-| Layout | Checked | Everything the game draws is placed from `kit.hud.layout()` every frame and clipped to the free area, including the new edge glows. Screenshots at 1280x720 and 390x844 show no overlap. |
-| Writing | Checked | The same words are used everywhere: flood, lead, crest, Surge, smash. Each new ending has its own reason that says what to do ("Push forward, Surge and hit the green pads"). Tips appear when they become relevant: Surge at 230 m, the flood at 420 m, the crest the first time it happens. |
-| Typography | Checked | No new canvas font sizes. The game still uses 12, 18 and 26 px in one family. |
-| Colors | Checked | The new colours keep one job each: cyan-white for the flood, red for smashing, which is a red thing breaking. Contrast over the moving 3D scene was not measured. |
-| UI | Checked | One finding, fixed: meter labels the kit never updated (below). |
+| Accessibility | Checked (partly) | Reduced motion now turns off the edge flashes, the lightning flicker, the surge fringe and the moving grain. The kit asks for "no screen flashes", and stage 2 still flashed. The flood's closeness is shown by the meter, the counter text and the rail, not by colour alone. Not done: a screen reader and a real controller. |
+| Layout | Checked | Everything the game draws is placed from `kit.hud.layout()` each frame and clipped to the free area. Screenshots at all three sizes show no overlap and nothing cut off. The probe found no overflow at 320, 390 or 1440. |
+| Writing | Checked | Title, tagline and briefing are final (`index.ts:690-692`). The tagline is one line and the briefing is three sentences with the goal and the rule "one crash ends the run". The new thunder needs no words. |
+| Typography | Checked | No new canvas sizes: the game still draws 12, 18 and 26 px in one family. The kit's casing and tracking are protected. |
+| Colors | Checked | Finding below: read-outs over a blown-out floor. The colour meanings are unchanged. Lightning uses the skylight's existing cold blue. |
+| UI | Checked | Finding below: the camera inside the first rib at the start of every run. |
 
 ### Findings and fixes
 
-1. **HIGH**, fixed: a meter label that changes during a run never showed. The kit keeps the first
-   label, so stage 1's surge label always read "1 of 3 ready", and the first stage 2 flood label
-   always read "not loose yet". This was seen in the browser text. Labels are now fixed and the
-   figures are in counters (`index.ts:609-613`).
-2. **MEDIUM**, fixed: the first screen had 67 prose words. The tagline and briefing were shortened
-   (`index.ts:681-682`).
-3. **LOW**, fixed: the flood's light washed out the scene on the crest (screenshot). Its brightness
-   was lowered from 30-120 to 20-70 (`flood.ts:150`).
-4. **Open, protected files:** the kit's uppercase and tracked type, and the missing share metadata.
+1. **HIGH**, fixed: at the start of every run the camera sat on the marble, inside the first neon rib
+   (`track.ts` clamped negative distances). Seen in the 390x844 and 1280x720 screenshots. Fixed at
+   `track.ts:100` and `world.ts:174`. The new screenshots show the marble at its normal size.
+2. **HIGH**, fixed: counters and meters were hard to read over a white floor on the upright phone. Fixed
+   by the grade pass's bottom band and highlight compression (`grade.ts`), and by lower bloom, glow and
+   light (table above). Checked in a new 390x844 screenshot. On low quality there is no grade pass;
+   the lower glow still applies there, and low quality has no bloom.
+3. **MEDIUM**, fixed: screen flashes were still drawn with reduced motion (`index.ts:633`).
+4. **MEDIUM**, fixed: `material.uniforms` was used in `particles.ts`, which the source rules refuse.
+5. **Open, protected files:** the kit's uppercase, tracked type and the missing share metadata.
 
 ## Limits
 
-- All browser checks used headless Chromium with software WebGL. Frame rate on real hardware, real
-  phones, a real controller and the sound were not checked: the audio graph is built, but nothing
-  was listened to.
-- No human played a full 7,500 m run. Run length and whether it can be won come from the pacing
-  model plus the shortened copies above.
-- The flood's front is behind the camera until it is within about 5 m, so the player feels it
-  through the HUD, the edge glow, the spray, the fog and the roar, not by seeing the wall.
-- The verifier's "none" profile does not rebuild or run the game. These results are the worker's
-  own.
+- **Frame rate:** 30 fps at 1280x720 on a mid-range laptop could not be measured here, because there
+  is no GPU. The budget the scene was held to:
+  - about 75,000 triangles and about 110 draw calls
+  - one 512 or 1024 shadow map
+  - bloom at half resolution, plus one full-screen grade pass
+  - up to 1,800 particles in one draw
 
-Status: stage 2 complete, with the limits above.
+  The kit also lowers the resolution by itself when frames are slow. The low setting turns off shadows
+  and post-processing.
+- **Not checked by hand:** real phones, a real controller and the sound itself.
+- **Not played again:** no full 7,500 m run was played in this stage. Run length and the win come from
+  stage 2's pacing model and shortened copies.
+- **Verifier:** the "none" profile does not rebuild or run the game. These results are the worker's own.
+
+Status: stage 3 complete, with the limits above.

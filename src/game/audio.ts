@@ -4,7 +4,7 @@
 // echo, and an effect for every jump, landing, ring, near miss and crash.
 import type { Kit } from '../platform/kit/types';
 
-export type SoundName = 'jump' | 'land' | 'ring' | 'miss' | 'surge' | 'boost' | 'shave' | 'crash' | 'fall' | 'win' | 'charge' | 'start' | 'zone' | 'smash' | 'flood' | 'pulse' | 'crest' | 'caught';
+export type SoundName = 'jump' | 'land' | 'ring' | 'miss' | 'surge' | 'boost' | 'shave' | 'crash' | 'fall' | 'win' | 'charge' | 'start' | 'zone' | 'smash' | 'flood' | 'pulse' | 'crest' | 'caught' | 'thunder';
 
 export interface SoundState {
   /** 0 to 1 of the run's top speed. */
@@ -326,6 +326,15 @@ export function createSound(kit: Kit): Sound {
           noise(at, 'lowpass', 600, 1, 0.01, 1.8, 0.8, fx, 4000);
           tone(at, 140, 'sawtooth', 0.01, 1.4, 0.25, fx, 30, 800);
           break;
+        case 'thunder': {
+          // A crack overhead, then the roll of it down the pipe.
+          const late = at + 0.15 + Math.random() * 0.5;
+          noise(late, 'highpass', 1800, 0.7, 0.003, 0.25, 0.18, fx, 600);
+          noise(late + 0.05, 'lowpass', 520, 0.8, 0.08, 2.6, 0.55, fx, 70);
+          noise(late + 0.4, 'lowpass', 260, 1.2, 0.3, 2.2, 0.35, fx, 50);
+          tone(late, 46, 'sine', 0.05, 2.2, 0.22, fx, 30);
+          break;
+        }
         case 'zone':
           tone(at, note(19), 'triangle', 0.01, 0.9, 0.12, fx);
           tone(at, note(26), 'triangle', 0.01, 0.9, 0.08, fx);

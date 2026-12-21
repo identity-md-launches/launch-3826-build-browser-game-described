@@ -82,3 +82,14 @@ npx vite preview     # serve dist/ locally to try the export
 `dist/` is committed with the source. The template's `.gitignore` ignores it, so add it with
 `git add -f dist` after a rebuild. See [DESIGN.md](DESIGN.md) for the design, and
 [VALIDATION.md](VALIDATION.md) for what was checked and what was not.
+
+### Checks on the final build (stage 3)
+
+| Command | Result |
+| --- | --- |
+| `npx tsc --noEmit -p .` | Exit 0 |
+| `npm run build` | `source check: src/game is clean (13 files)`, then the export in `dist/` with relative `./assets/` URLs |
+| Headless Chromium play at 1280x720 (keyboard), 390x844 and 844x390 (touch) | The run starts from Play. HUD has no overlap or cut-off. No console errors and no network requests. 64k to 78k triangles. Frame rate not measurable here (software WebGL, no GPU) |
+| Design probe (taste@1) | 13 of 16 pass. `casing`, `tracking` and `share` fail on protected platform files (`shell.css`, `index.html`) |
+
+Details and limits are in [VALIDATION.md](VALIDATION.md).
